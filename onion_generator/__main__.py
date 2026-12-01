@@ -66,7 +66,8 @@ class OnionGenerator:
         return base64.b32encode(data).decode('utf-8').strip("=")
 def save_result(result, output_dir):
     address_dir = os.path.join(output_dir, result["hostname"].removesuffix(".onion"))
-    os.makedirs(address_dir, exist_ok=True)
+    # Tor refuses hidden service directories that other users can read
+    os.makedirs(address_dir, mode=0o700, exist_ok=True)
 
     with open(os.path.join(address_dir, "hostname"), "w") as f:
         f.write(result["hostname"] + "\n")
@@ -74,7 +75,8 @@ def save_result(result, output_dir):
     with open(os.path.join(address_dir, "hs_ed25519_public_key.b64"), "w") as f:
         f.write(result["public"] + "\n")
 
-    with open(os.path.join(address_dir, "hs_ed25519_secret_key.b64"), "w") as f:
+    secret_path = os.path.join(address_dir, "hs_ed25519_secret_key.b64")
+    with os.fdopen(os.open(secret_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
         f.write(result["private"] + "\n")
 
     return address_dir
@@ -102,7 +104,7 @@ def main():
         print("[!] Error: At least one prefix must be provided.")
         sys.exit(1)
     prefixes = [prefix.strip().lower() for prefix in args.prefixes]
-    os.makedirs(args.output_dir, exist_ok=True)
+    os.makedirs(args.output_dir, mode=0o700, exist_ok=True)
     # Start threads
     threading.Thread(target=periodic_update, args=(30,), daemon=True).start()
     threading.Thread(target=keypress_update, daemon=True).start()
@@ -114,7 +116,6 @@ def main():
             print('[√] Address generated successfully!')
             print(f"Hostname:                      {result['hostname']}")
             print(f"Public Key (Base64 encoded):   {result['public']}")
-            print(f"Private Key (Base64 encoded):  {result['private']}")
             print(f"Saved to:                      {saved_path}\n")
     except KeyboardInterrupt:
         print("[!] Stopping generation...")
